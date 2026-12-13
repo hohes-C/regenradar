@@ -80,7 +80,7 @@ test("Fehler: timeout", async () => {
   const abort = new Error("aborted");
   abort.name = "AbortError";
   await assert.rejects(
-    fetchRadarSeries({ ...COORDS, now: NOW, fetchImpl: mockFetch({ throwErr: abort }) }),
+    fetchRadarSeries({ ...COORDS, now: NOW, fetchImpl: mockFetch({ throwErr: abort }), retryDelayMs: 0 }),
     (e) => e instanceof ApiError && e.kind === "timeout"
   );
 });
@@ -91,9 +91,33 @@ test("Fehler: network", async () => {
       ...COORDS,
       now: NOW,
       fetchImpl: mockFetch({ throwErr: new TypeError("failed to fetch") }),
+      retryDelayMs: 0,
     }),
     (e) => e instanceof ApiError && e.kind === "network"
   );
+});
+
+test("Netzfehler wird einmal wiederholt", async () => {
+  let calls = 0;
+  const ok = mockFetch({ body: raw });
+  const flaky = async (...args) => {
+    calls += 1;
+    if (calls === 1) throw new TypeError("Load failed");
+    return ok(...args);
+  };
+  const series = await fetchRadarSeries({ ...COORDS, now: NOW, fetchImpl: flaky, retryDelayMs: 0 });
+  assert.equal(calls, 2);
+  assert.ok(series.frames.length > 0);
+});
+
+test("HTTP-Fehler wird nicht wiederholt", async () => {
+  let calls = 0;
+  const fail = mockFetch({ ok: false, status: 500 });
+  await assert.rejects(
+    fetchRadarSeries({ ...COORDS, now: NOW, fetchImpl: (...a) => { calls += 1; return fail(...a); }, retryDelayMs: 0 }),
+    (e) => e instanceof ApiError && e.kind === "http"
+  );
+  assert.equal(calls, 1);
 });
 
 test("Fehler: http 500", async () => {

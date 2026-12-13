@@ -11,6 +11,7 @@ import {
   REFRESH_MS,
   CLOCK_MS,
   CURRENT_MAX_AGE_MIN,
+  CACHE_MAX_AGE_MIN,
   GEO_MAX_AGE_MS,
   GEO_TIMEOUT_MS,
 } from "./config.js";
@@ -220,7 +221,7 @@ async function load(force = false) {
   const id = state.activeId;
   const generation = state.generation;
   const isCurrent = () => state.generation === generation;
-  const cached = loadLast(id);
+  const cached = usableLast(id);
   if (!force && cached && Date.now() - cached.fetchedAt.getTime() < MIN_REFETCH_MS) {
     // Frisches Radar darf den unabhaengigen Warnungsabruf nicht verhindern.
     await loadAlerts(false);
@@ -279,6 +280,15 @@ async function load(force = false) {
   }
 }
 
+// Gespeichertes Ergebnis nur, solange es noch etwas aussagt. Ein Tage alter
+// Lauf hat keine Frames mehr im Fenster und zeigt nur absurde Altersangaben.
+function usableLast(id) {
+  const cached = loadLast(id);
+  if (!cached || Number.isNaN(cached.fetchedAt.getTime())) return null;
+  if (Date.now() - cached.fetchedAt.getTime() > CACHE_MAX_AGE_MIN * 60000) return null;
+  return cached;
+}
+
 function handleNoGeo() {
   paint(baseView({ state: "noGeo" }));
   const fallback = state.places[0];
@@ -307,7 +317,7 @@ function activate(id) {
   paintAlerts();
   closePlaceForm();
 
-  const cached = loadLast(id);
+  const cached = usableLast(id);
   if (cached) renderResult(cached, new Date());
   else {
     state.series = null;

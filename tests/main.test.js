@@ -135,3 +135,21 @@ test('fehlgeschlagener Warnungsrefresh behaelt Daten und kennzeichnet Fehler', a
   assert.equal(h.alertViews.at(-1).state, 'error');
   assert.equal(h.alertViews.at(-1).alerts.count, 0);
 });
+
+test('tagealter Cache wird verworfen statt angezeigt', async () => {
+  const h = harness();
+  const old = radar({ lat: 49, lon: 11 });
+  old.fetchedAt = new Date(Date.now() - 27 * 24 * 3600 * 1000);
+  h.cache.set('a', old);
+  h.activate('a');
+  assert.equal(h.views[h.views.length - 1].state, 'loading');
+  assert.equal(h.state.series, null);
+  assert.equal(h.requests.radar.length, 1);
+});
+
+test('frischer Cache wird weiter angezeigt', async () => {
+  const h = harness();
+  h.cache.set('a', radar({ lat: 49, lon: 11 }));
+  h.activate('a');
+  assert.ok(h.state.series);
+});
