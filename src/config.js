@@ -33,6 +33,8 @@ export const REFRESH_MS = 300000; // Intervall fuer neue Netz-Abfragen bei sicht
 export const CLOCK_MS = 30000; // Intervall, in dem die Anzeige gegen die Uhr neu gerechnet wird
 export const MIN_REFETCH_MS = 300000; // juengere Ergebnisse nicht neu laden
 export const FETCH_TIMEOUT_MS = 10000;
+export const FETCH_RETRY_DELAY_MS = 1000; // Pause vor dem einen Wiederholversuch bei Netzfehlern
+export const CACHE_MAX_AGE_MIN = 180; // aeltere gespeicherte Radardaten sind wertlos und werden verworfen
 
 // Aktuelle Messwerte. Aeltere Beobachtungen werden nicht mehr angezeigt: die
 // DWD-Stationen melden stuendlich, ein deutlich aelterer Wert waere irrefuehrend.

@@ -10,6 +10,7 @@ import {
   FRAME_MIN,
   FETCH_TIMEOUT_MS,
   FAR_WINDOW,
+  FETCH_RETRY_DELAY_MS,
 } from "./config.js";
 
 const MIN = 60_000;
@@ -137,10 +138,23 @@ function normalize(data, now, coords) {
  * @param {{ lat: number, lon: number, now: Date, fetchImpl?: typeof fetch }} args
  * @returns {Promise<RadarSeries>}
  */
-export async function fetchRadarSeries({ lat, lon, now, fetchImpl }) {
+export async function fetchRadarSeries({ lat, lon, now, fetchImpl, retryDelayMs = FETCH_RETRY_DELAY_MS }) {
   const doFetch = fetchImpl ?? globalThis.fetch;
   const url = buildUrl({ lat, lon, now });
+  let res;
+  try {
+    res = await requestOnce(doFetch, url);
+  } catch (err) {
+    // iOS laesst nach dem Aufwachen aus dem Hintergrund die erste Anfrage oft
+    // mit "Load failed" scheitern. Ein zweiter Versuch geht dann meist durch.
+    if (!(err instanceof ApiError) || (err.kind !== "network" && err.kind !== "timeout")) throw err;
+    await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+    res = await requestOnce(doFetch, url);
+  }
+  return parseResponse(res, now, { lat, lon });
+}
 
+async function requestOnce(doFetch, url) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 
@@ -159,7 +173,10 @@ export async function fetchRadarSeries({ lat, lon, now, fetchImpl }) {
     throw new ApiError("network", err?.message ?? "Netzwerkfehler");
   }
   clearTimeout(timer);
+  return res;
+}
 
+async function parseResponse(res, now, coords) {
   if (!res.ok) {
     throw new ApiError("http", `HTTP ${res.status}`, res.status);
   }
@@ -178,7 +195,7 @@ export async function fetchRadarSeries({ lat, lon, now, fetchImpl }) {
     throw new ApiError("shape", "Antwort ist kein gueltiges JSON");
   }
 
-  return normalize(data, now, { lat, lon });
+  return normalize(data, now, coords);
 }
 
 /**
